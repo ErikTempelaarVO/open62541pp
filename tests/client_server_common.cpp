@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "open62541pp/client.hpp"
+#include "open62541pp/config.hpp"
 #include "open62541pp/datatype.hpp"
 #include "open62541pp/plugin/log.hpp"
 #include "open62541pp/server.hpp"
@@ -92,8 +93,15 @@ TEMPLATE_TEST_CASE("Config constructor with log function", "", ClientConfig, Ser
         TestType config{logFunc};
         auto* logger = detail::getLogger(config.handle());
         REQUIRE(logger != nullptr);
+        // messages logged during initialization are passed to the log function
+        // (the default client setup doesn't log anything since v1.4)
+        constexpr bool logsDuringSetup = UAPP_OPEN62541_VER_GE(1, 1) &&
+            (std::is_same_v<TestType, ServerConfig> || UAPP_OPEN62541_VER_LE(1, 3));
+        if constexpr (logsDuringSetup) {
+            CHECK_FALSE(messages.empty());
+        }
 
-        messages.clear();  // ignore messages logged during setup
+        messages.clear();
         UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
         REQUIRE(messages.size() == 1);
         CHECK(messages.at(0) == "Message");

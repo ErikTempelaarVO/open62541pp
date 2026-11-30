@@ -381,19 +381,17 @@ TEST_CASE("ServerConfig constructor with log function") {
     auto checkLoggerInstalled = [&](ServerConfig& config) {
         auto* logger = detail::getLogger(config.handle());
         REQUIRE(logger != nullptr);
-        messages.clear();  // ignore messages logged during setup
+#if UAPP_OPEN62541_VER_GE(1, 1)
+        // messages logged during initialization are passed to the log function
+        CHECK_FALSE(messages.empty());
+#endif
+
+        messages.clear();
         UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
         REQUIRE(messages.size() == 1);
         CHECK(messages.at(0) == "Message");
         CHECK_NOTHROW(Server{std::move(config)});
     };
-
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    SECTION("Messages logged during setup are passed to log function") {
-        ServerConfig config(logFunc);
-        CHECK(!messages.empty());
-    }
-#endif
 
     SECTION("Minimal constructor") {
         ServerConfig config(4850, ByteString{}, logFunc);
