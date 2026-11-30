@@ -1,5 +1,8 @@
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -73,6 +76,59 @@ TEMPLATE_TEST_CASE("Config", "", ClientConfig, ServerConfig) {
     SECTION("handle") {
         CHECK(config.handle() != nullptr);
         CHECK(std::as_const(config).handle() != nullptr);
+    }
+}
+
+TEMPLATE_TEST_CASE("Config constructor with log function", "", ClientConfig, ServerConfig) {
+    using ConnectionType =
+        std::conditional_t<std::is_same_v<TestType, ClientConfig>, Client, Server>;
+
+    std::vector<std::string> messages;
+    auto logFunc = [&](LogLevel, LogCategory, std::string_view message) {
+        messages.emplace_back(message);
+    };
+
+    SECTION("Custom log function is installed") {
+        TestType config{logFunc};
+        auto* logger = detail::getLogger(config.handle());
+        REQUIRE(logger != nullptr);
+
+        messages.clear();  // ignore messages logged during setup
+        UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
+        REQUIRE(messages.size() == 1);
+        CHECK(messages.at(0) == "Message");
+    }
+
+    SECTION("Custom log function survives move into connection") {
+        ConnectionType connection{TestType{logFunc}};
+        messages.clear();  // ignore messages logged during setup
+        UA_LOG_INFO(
+            detail::getLogger(connection.config().handle()), UA_LOGCATEGORY_USERLAND, "Message"
+        );
+        REQUIRE(messages.size() == 1);
+        CHECK(messages.at(0) == "Message");
+    }
+
+    SECTION("setLogger replaces custom log function") {
+        std::vector<std::string> messagesOther;
+        TestType config{logFunc};
+        config.setLogger([&](LogLevel, LogCategory, std::string_view message) {
+            messagesOther.emplace_back(message);
+        });
+
+        messages.clear();
+        UA_LOG_INFO(detail::getLogger(config.handle()), UA_LOGCATEGORY_USERLAND, "Message");
+        CHECK(messages.empty());
+        REQUIRE(messagesOther.size() == 1);
+        CHECK(messagesOther.at(0) == "Message");
+    }
+
+    SECTION("Empty log function falls back to default logger") {
+        TestType config{LogFunction{}};
+        auto* logger = detail::getLogger(config.handle());
+        REQUIRE(logger != nullptr);
+        CHECK(logger->log != nullptr);
+        CHECK_NOTHROW(ConnectionType{std::move(config)});
     }
 }
 

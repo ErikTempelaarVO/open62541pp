@@ -5,6 +5,7 @@
 #include <utility>  // move
 
 #include "open62541pp/datatype.hpp"
+#include "open62541pp/detail/config_utils.hpp"  // setupConfigWithLogger
 #include "open62541pp/detail/server_context.hpp"
 #include "open62541pp/event.hpp"
 #include "open62541pp/exception.hpp"
@@ -27,57 +28,17 @@ void TypeHandler<UA_ServerConfig>::clear(UA_ServerConfig& config) noexcept {
 }
 
 ServerConfig::ServerConfig(LogFunction func) {
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    if (func) {
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logging = logger;  // set logger before config setup to log potential errors
-    }
-#endif
-
-    throwIfBad(UA_ServerConfig_setDefault(handle()));
-
-#if UAPP_OPEN62541_VER_LE(1, 3)
-    if (func) {
-        // Clear the default logger created by UA_ServerConfig_setDefault
-        detail::clear(handle()->logger);
-        
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logger = *logger;  // copy logger after setup (setDefault overwrites it)
-        UA_free(logger);  // in older versions, logger is embedded, so free the allocated copy
-    }
-#endif
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setDefault(handle());
+    });
 }
 
 ServerConfig::ServerConfig(uint16_t port, const ByteString& certificate, LogFunction func) {
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    if (func) {
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logging = logger;  // set logger before config setup to log potential errors
-    }
-#endif
-
-    throwIfBad(UA_ServerConfig_setMinimal(
-        handle(), port, certificate.empty() ? nullptr : certificate.handle()
-    ));
-
-#if UAPP_OPEN62541_VER_LE(1, 3)
-    if (func) {
-        // Clear the default logger created by UA_ServerConfig_setMinimal
-        detail::clear(handle()->logger);
-        
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logger = *logger;  // copy logger after setup (setMinimal overwrites it)
-        UA_free(logger);  // in older versions, logger is embedded, so free the allocated copy
-    }
-#endif
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setMinimal(
+            handle(), port, certificate.empty() ? nullptr : certificate.handle()
+        );
+    });
 }
 
 #ifdef UA_ENABLE_ENCRYPTION
@@ -90,40 +51,20 @@ ServerConfig::ServerConfig(
     Span<const ByteString> revocationList,
     LogFunction func
 ) {
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    if (func) {
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logging = logger;  // set logger before config setup to log potential errors
-    }
-#endif
-
-    throwIfBad(UA_ServerConfig_setDefaultWithSecurityPolicies(
-        handle(),
-        port,
-        certificate.handle(),
-        privateKey.handle(),
-        asNative(trustList.data()),
-        trustList.size(),
-        asNative(issuerList.data()),
-        issuerList.size(),
-        asNative(revocationList.data()),
-        revocationList.size()
-    ));
-
-#if UAPP_OPEN62541_VER_LE(1, 3)
-    if (func) {
-        // Clear the default logger created by UA_ServerConfig_setDefaultWithSecurityPolicies
-        detail::clear(handle()->logger);
-        
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logger = *logger;  // copy logger after setup (setDefaultWithSecurityPolicies overwrites it)
-        UA_free(logger);  // in older versions, logger is embedded, so free the allocated copy
-    }
-#endif
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setDefaultWithSecurityPolicies(
+            handle(),
+            port,
+            certificate.handle(),
+            privateKey.handle(),
+            asNative(trustList.data()),
+            trustList.size(),
+            asNative(issuerList.data()),
+            issuerList.size(),
+            asNative(revocationList.data()),
+            revocationList.size()
+        );
+    });
 }
 #endif
 

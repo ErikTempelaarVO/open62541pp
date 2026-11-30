@@ -1,6 +1,8 @@
 #include <array>
 #include <chrono>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_all.hpp>
@@ -370,59 +372,38 @@ TEST_CASE("Server teardown with custom struct type and a stored variable node") 
     ));
 }
 
-TEST_CASE("ServerConfig with custom logger") {
-    SECTION("Default constructor with custom logger") {
-        auto logFunc = [](LogLevel, LogCategory, std::string_view) {};
+TEST_CASE("ServerConfig constructor with log function") {
+    std::vector<std::string> messages;
+    auto logFunc = [&](LogLevel, LogCategory, std::string_view message) {
+        messages.emplace_back(message);
+    };
 
-        CHECK_NOTHROW([&]() {
-            ServerConfig config(logFunc);
-            Server server(std::move(config));
-        }());
-    }
+    auto checkLoggerInstalled = [&](ServerConfig& config) {
+        auto* logger = detail::getLogger(config.handle());
+        REQUIRE(logger != nullptr);
+        messages.clear();  // ignore messages logged during setup
+        UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
+        REQUIRE(messages.size() == 1);
+        CHECK(messages.at(0) == "Message");
+        CHECK_NOTHROW(Server{std::move(config)});
+    };
 
-    SECTION("Default constructor with empty logger") {
-        CHECK_NOTHROW([]() {
-            ServerConfig config(LogFunction{});
-            Server server(std::move(config));
-        }());
-    }
-
-    SECTION("Minimal constructor with custom logger") {
-        auto logFunc = [](LogLevel, LogCategory, std::string_view) {};
-
-        CHECK_NOTHROW([&]() {
-            ServerConfig config(4850, ByteString{}, logFunc);
-            Server server(std::move(config));
-        }());
-    }
-
-#ifdef UA_ENABLE_ENCRYPTION
-    SECTION("Encryption constructor with custom logger") {
-        auto logFunc = [](LogLevel, LogCategory, std::string_view) {};
-
-        CHECK_NOTHROW([&]() {
-            ServerConfig config(
-                4852,
-                ByteString{},  // certificate, invalid
-                ByteString{},  // privateKey, invalid
-                {},            // trustList
-                {},            // issuerList
-                {},            // revocationList
-                logFunc
-            );
-            Server server(std::move(config));
-        }());
+#if UAPP_OPEN62541_VER_GE(1, 4)
+    SECTION("Messages logged during setup are passed to log function") {
+        ServerConfig config(logFunc);
+        CHECK(!messages.empty());
     }
 #endif
 
-    SECTION("setLogger replaces logger function") {
-        auto logFunc1 = [](LogLevel, LogCategory, std::string_view) {};
-        auto logFunc2 = [](LogLevel, LogCategory, std::string_view) {};
-
-        CHECK_NOTHROW([&]() {
-            ServerConfig config(logFunc1);
-            config.setLogger(logFunc2);
-            Server server(std::move(config));
-        }());
+    SECTION("Minimal constructor") {
+        ServerConfig config(4850, ByteString{}, logFunc);
+        checkLoggerInstalled(config);
     }
+
+#ifdef UA_ENABLE_ENCRYPTION
+    SECTION("Encryption constructor") {
+        ServerConfig config(4852, ByteString{}, ByteString{}, {}, {}, {}, logFunc);
+        checkLoggerInstalled(config);
+    }
+#endif
 }

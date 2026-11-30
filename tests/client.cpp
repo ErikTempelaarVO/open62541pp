@@ -1,6 +1,8 @@
 #include <chrono>
+#include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -308,65 +310,21 @@ TEST_CASE("Client methods") {
     }
 }
 
-
-
-TEST_CASE("ClientConfig voidLogger") {
-    SECTION("Default constructor default stdout logger") {
-        CHECK_NOTHROW([]() {
-            ClientConfig config;
-            Client(std::move(config));
-        }());
-    }
-
-    SECTION("Default constructor with custom logger") {
-        auto logFunc = [](LogLevel, LogCategory, std::string_view) {};
-
-        CHECK_NOTHROW([&]() {
-            ClientConfig config(logFunc);
-            Client(std::move(config));
-        }());
-    }
-
-    SECTION("Default constructor with empty logger function") {
-        CHECK_NOTHROW([]() {
-            ClientConfig config(LogFunction{});
-            Client(std::move(config));
-        }());
-    }
-
 #ifdef UA_ENABLE_ENCRYPTION
-    SECTION("Encryption constructor with custom logger") {
-        auto logFunc = [](LogLevel, LogCategory, std::string_view) {};
+TEST_CASE("ClientConfig encryption constructor with log function") {
+    std::vector<std::string> messages;
+    auto logFunc = [&](LogLevel, LogCategory, std::string_view message) {
+        messages.emplace_back(message);
+    };
 
-        CHECK_NOTHROW([&]() {
-            ClientConfig config(ByteString{}, ByteString{}, {}, {}, logFunc);
-            Client(std::move(config));
-        }());
-    }
+    ClientConfig config(ByteString{}, ByteString{}, {}, {}, logFunc);
+    auto* logger = detail::getLogger(config.handle());
+    REQUIRE(logger != nullptr);
 
-    SECTION("Encryption constructor with default stdout logger") {
-        CHECK_NOTHROW([]() {
-            ClientConfig config(ByteString{}, ByteString{}, {}, {});
-            Client(std::move(config));
-        }());
-    }
-
-    SECTION("setLogger replaces logger function") {
-        auto logFunc1 = [](LogLevel, LogCategory, std::string_view) {};
-        auto logFunc2 = [](LogLevel, LogCategory, std::string_view) {};
-
-        CHECK_NOTHROW([&]() {
-            ClientConfig config(ByteString{}, ByteString{}, {}, {}, logFunc1);
-            config.setLogger(logFunc2);
-            Client(std::move(config));
-        }());
-    }
-
-    SECTION("Encryption constructor with empty logger function") {
-        CHECK_NOTHROW([]() {
-            ClientConfig config(ByteString{}, ByteString{}, {}, {}, LogFunction{});
-            Client(std::move(config));
-        }());
-    }
-#endif
+    messages.clear();  // ignore messages logged during setup
+    UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.at(0) == "Message");
+    CHECK_NOTHROW(Client{std::move(config)});
 }
+#endif

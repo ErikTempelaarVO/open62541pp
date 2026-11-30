@@ -7,6 +7,7 @@
 #include "open62541pp/config.hpp"
 #include "open62541pp/datatype.hpp"
 #include "open62541pp/detail/client_context.hpp"
+#include "open62541pp/detail/config_utils.hpp"  // setupConfigWithLogger
 #include "open62541pp/detail/open62541/common.h"
 #include "open62541pp/exception.hpp"
 #include "open62541pp/result.hpp"
@@ -68,29 +69,9 @@ void TypeHandler<UA_ClientConfig>::clear(UA_ClientConfig& config) noexcept {
 }
 
 ClientConfig::ClientConfig(LogFunction func) {
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    if (func) {
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logging = logger;  // set logger before setup to log potential errors
-    }
-#endif
-                
-    throwIfBad(UA_ClientConfig_setDefault(handle()));
-
-#if UAPP_OPEN62541_VER_LE(1, 3)
-    if (func) {
-        // Clear the default logger created by UA_ClientConfig_setDefault
-        detail::clear(handle()->logger);
-        
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logger = *logger;  // copy logger after setup (setDefault overwrites it)
-        UA_free(logger);  // in older versions, logger is embedded, so free the allocated copy
-    }
-#endif
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ClientConfig_setDefault(handle());
+    });
 }
 
 #ifdef UA_ENABLE_ENCRYPTION
@@ -101,37 +82,17 @@ ClientConfig::ClientConfig(
     Span<const ByteString> revocationList,
     LogFunction func
 ) {
-#if UAPP_OPEN62541_VER_GE(1, 4)
-    if (func) {
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logging = logger;  // set logger before encryption setup to log potential errors
-    }
-#endif
-
-    throwIfBad(UA_ClientConfig_setDefaultEncryption(
-        handle(),
-        certificate,
-        privateKey,
-        asNative(trustList.data()),
-        trustList.size(),
-        asNative(revocationList.data()),
-        revocationList.size()
-    ));
-
-#if UAPP_OPEN62541_VER_LE(1, 3)
-    if (func) {
-        // Clear the default logger created by UA_ClientConfig_setDefaultEncryption
-        detail::clear(handle()->logger);
-        
-        auto adapter = std::make_unique<LoggerDefault>(std::move(func));
-        auto* logger = static_cast<UA_Logger*>(UA_malloc(sizeof(UA_Logger)));  // NOLINT
-        *logger = adapter.release()->create(true);
-        handle()->logger = *logger;  // copy logger after setup (setDefaultEncryption overwrites it)
-        UA_free(logger);  // in older versions, logger is embedded, so free the allocated copy
-    }
-#endif
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ClientConfig_setDefaultEncryption(
+            handle(),
+            certificate,
+            privateKey,
+            asNative(trustList.data()),
+            trustList.size(),
+            asNative(revocationList.data()),
+            revocationList.size()
+        );
+    });
 }
 #endif
 
