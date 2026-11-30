@@ -59,11 +59,7 @@ public:
      * @param certificate Optional X.509 v3 certificate in `DER` encoded format
      * @param func Optional custom log function
      */
-    explicit ServerConfig(
-        uint16_t port,
-        const ByteString& certificate = {},
-        LogFunction func = {}
-    );
+    explicit ServerConfig(uint16_t port, const ByteString& certificate = {}, LogFunction func = {});
 
 #ifdef UA_ENABLE_ENCRYPTION
     /**
