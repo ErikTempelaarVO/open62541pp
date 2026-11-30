@@ -5,6 +5,7 @@
 #include <utility>  // move
 
 #include "open62541pp/datatype.hpp"
+#include "open62541pp/detail/config_utils.hpp"  // setupConfigWithLogger
 #include "open62541pp/detail/server_context.hpp"
 #include "open62541pp/event.hpp"
 #include "open62541pp/exception.hpp"
@@ -26,14 +27,18 @@ void TypeHandler<UA_ServerConfig>::clear(UA_ServerConfig& config) noexcept {
     UA_ServerConfig_clean(&config);
 }
 
-ServerConfig::ServerConfig() {
-    throwIfBad(UA_ServerConfig_setDefault(handle()));
+ServerConfig::ServerConfig(LogFunction func) {
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setDefault(handle());
+    });
 }
 
-ServerConfig::ServerConfig(uint16_t port, const ByteString& certificate) {
-    throwIfBad(UA_ServerConfig_setMinimal(
-        handle(), port, certificate.empty() ? nullptr : certificate.handle()
-    ));
+ServerConfig::ServerConfig(uint16_t port, const ByteString& certificate, LogFunction func) {
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setMinimal(
+            handle(), port, certificate.empty() ? nullptr : certificate.handle()
+        );
+    });
 }
 
 #ifdef UA_ENABLE_ENCRYPTION
@@ -43,20 +48,23 @@ ServerConfig::ServerConfig(
     const ByteString& privateKey,
     Span<const ByteString> trustList,
     Span<const ByteString> issuerList,
-    Span<const ByteString> revocationList
+    Span<const ByteString> revocationList,
+    LogFunction func
 ) {
-    throwIfBad(UA_ServerConfig_setDefaultWithSecurityPolicies(
-        handle(),
-        port,
-        certificate.handle(),
-        privateKey.handle(),
-        asNative(trustList.data()),
-        trustList.size(),
-        asNative(issuerList.data()),
-        issuerList.size(),
-        asNative(revocationList.data()),
-        revocationList.size()
-    ));
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ServerConfig_setDefaultWithSecurityPolicies(
+            handle(),
+            port,
+            certificate.handle(),
+            privateKey.handle(),
+            asNative(trustList.data()),
+            trustList.size(),
+            asNative(issuerList.data()),
+            issuerList.size(),
+            asNative(revocationList.data()),
+            revocationList.size()
+        );
+    });
 }
 #endif
 

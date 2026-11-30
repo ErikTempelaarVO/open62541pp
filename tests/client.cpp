@@ -1,6 +1,8 @@
 #include <chrono>
+#include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -307,3 +309,26 @@ TEST_CASE("Client methods") {
         CHECK(namespaces.at(1) == "urn:open62541.server.application");
     }
 }
+
+#ifdef UA_ENABLE_ENCRYPTION
+TEST_CASE("ClientConfig encryption constructor with log function") {
+    std::vector<std::string> messages;
+    auto logFunc = [&](LogLevel, LogCategory, std::string_view message) {
+        messages.emplace_back(message);
+    };
+
+    ClientConfig config(ByteString{}, ByteString{}, {}, {}, logFunc);
+    auto* logger = detail::getLogger(config.handle());
+    REQUIRE(logger != nullptr);
+#if UAPP_OPEN62541_VER_GE(1, 1)
+    // messages logged during initialization are passed to the log function
+    CHECK_FALSE(messages.empty());
+#endif
+
+    messages.clear();
+    UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.at(0) == "Message");
+    CHECK_NOTHROW(Client{std::move(config)});
+}
+#endif

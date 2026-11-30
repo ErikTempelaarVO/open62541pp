@@ -1,6 +1,8 @@
 #include <array>
 #include <chrono>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_all.hpp>
@@ -368,4 +370,38 @@ TEST_CASE("Server teardown with custom struct type and a stored variable node") 
             .setValueRank(ValueRank::Scalar)
             .setValue(Variant{value, *pointRegistered})
     ));
+}
+
+TEST_CASE("ServerConfig constructor with log function") {
+    std::vector<std::string> messages;
+    auto logFunc = [&](LogLevel, LogCategory, std::string_view message) {
+        messages.emplace_back(message);
+    };
+
+    auto checkLoggerInstalled = [&](ServerConfig& config) {
+        auto* logger = detail::getLogger(config.handle());
+        REQUIRE(logger != nullptr);
+#if UAPP_OPEN62541_VER_GE(1, 1)
+        // messages logged during initialization are passed to the log function
+        CHECK_FALSE(messages.empty());
+#endif
+
+        messages.clear();
+        UA_LOG_INFO(logger, UA_LOGCATEGORY_USERLAND, "Message");
+        REQUIRE(messages.size() == 1);
+        CHECK(messages.at(0) == "Message");
+        CHECK_NOTHROW(Server{std::move(config)});
+    };
+
+    SECTION("Minimal constructor") {
+        ServerConfig config(4850, ByteString{}, logFunc);
+        checkLoggerInstalled(config);
+    }
+
+#ifdef UA_ENABLE_ENCRYPTION
+    SECTION("Encryption constructor") {
+        ServerConfig config(4852, ByteString{}, ByteString{}, {}, {}, {}, logFunc);
+        checkLoggerInstalled(config);
+    }
+#endif
 }

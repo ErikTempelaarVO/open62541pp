@@ -7,6 +7,7 @@
 #include "open62541pp/config.hpp"
 #include "open62541pp/datatype.hpp"
 #include "open62541pp/detail/client_context.hpp"
+#include "open62541pp/detail/config_utils.hpp"  // setupConfigWithLogger
 #include "open62541pp/detail/open62541/common.h"
 #include "open62541pp/exception.hpp"
 #include "open62541pp/result.hpp"
@@ -67,8 +68,10 @@ void TypeHandler<UA_ClientConfig>::clear(UA_ClientConfig& config) noexcept {
 #endif
 }
 
-ClientConfig::ClientConfig() {
-    throwIfBad(UA_ClientConfig_setDefault(handle()));
+ClientConfig::ClientConfig(LogFunction func) {
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ClientConfig_setDefault(handle());
+    });
 }
 
 #ifdef UA_ENABLE_ENCRYPTION
@@ -76,17 +79,20 @@ ClientConfig::ClientConfig(
     const ByteString& certificate,
     const ByteString& privateKey,
     Span<const ByteString> trustList,
-    Span<const ByteString> revocationList
+    Span<const ByteString> revocationList,
+    LogFunction func
 ) {
-    throwIfBad(UA_ClientConfig_setDefaultEncryption(
-        handle(),
-        certificate,
-        privateKey,
-        asNative(trustList.data()),
-        trustList.size(),
-        asNative(revocationList.data()),
-        revocationList.size()
-    ));
+    detail::setupConfigWithLogger(*this, std::move(func), [&] {
+        return UA_ClientConfig_setDefaultEncryption(
+            handle(),
+            certificate,
+            privateKey,
+            asNative(trustList.data()),
+            trustList.size(),
+            asNative(revocationList.data()),
+            revocationList.size()
+        );
+    });
 }
 #endif
 

@@ -41,8 +41,11 @@ public:
      * Create client config with default configuration (no encryption).
      * Security policies:
      * - [None](http://opcfoundation.org/UA/SecurityPolicy#None)
+     *
+     * @param func Optional log function, also receives messages logged during initialization
+     *             (open62541 >= v1.1). The default stdout logger is used if empty.
      */
-    ClientConfig();
+    explicit ClientConfig(LogFunction func = {});
 
 #ifdef UA_ENABLE_ENCRYPTION
     /**
@@ -58,6 +61,8 @@ public:
      * @param privateKey Private key in `PEM` encoded format
      * @param trustList List of trusted certificates in `DER` encoded format
      * @param revocationList Certificate revocation lists (CRL) in `DER` encoded format
+     * @param func Optional log function, also receives messages logged during initialization
+     *             (open62541 >= v1.1). The default stdout logger is used if empty.
      *
      * @see https://reference.opcfoundation.org/Core/Part2/v105/docs/9
      * @see https://reference.opcfoundation.org/Core/Part6/v105/docs/6.2
@@ -66,7 +71,8 @@ public:
         const ByteString& certificate,
         const ByteString& privateKey,
         Span<const ByteString> trustList,
-        Span<const ByteString> revocationList = {}
+        Span<const ByteString> revocationList = {},
+        LogFunction func = {}
     );
 #endif
 
